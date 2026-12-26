@@ -411,6 +411,9 @@ public class MapScreen extends Screen {
             for (int cz = center.z - radius; cz <= center.z + radius; cz++) {
                 if (!(level.getChunkSource().getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk))
                     continue;
+                                LevelChunk chunk = level.getChunkSource().getChunk(cx, cz, ChunkStatus.FULL, false);
+                if (chunk == null) continue;
+                    continue;
                 int[] colors = new int[256];
                 for (int x = 0; x < 16; x++) {
                     int previous = Integer.MIN_VALUE;
