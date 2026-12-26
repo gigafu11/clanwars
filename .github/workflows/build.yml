@@ -10,7 +10,8 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: bash gradlew build --no-daemon
+        working-directory: clanwars
       - uses: actions/upload-artifact@v6
         with:
           name: clanwars-mod
-          path: build/libs/*.jar
+          path: clanwars/build/libs/*.jar
