@@ -104,7 +104,7 @@ public class ServerLogic {
             case "news" -> {
                 String text = t.getString("text").trim();
                 if (!king || text.isEmpty()) return;
-                addNews(server, d, mine, text.substring(0, Math.min(200, text.length())));
+                addNews(server, d, mine, text.substring(0, Math.min(200, text.length())), false);
             }
             case "ally", "peace" -> {
                 if (!king || other == null || other == mine) return;
@@ -351,19 +351,21 @@ public class ServerLogic {
             if (c.members.containsKey(p.getUUID())) say(p, text);
     }
 
-    private static void addNews(MinecraftServer s, ClanData d, ClanData.Clan c, String text) {
+    private static void addNews(MinecraftServer s, ClanData d, ClanData.Clan c, String text, boolean auto) {
         CompoundTag n = new CompoundTag();
         n.putString("clan", c.name);
         n.putString("text", text);
+        n.putBoolean("auto", auto);
+        n.putInt("day", (int) (s.overworld().getDayTime() / 24000L) + 1);
         d.news.add(0, n);
         while (d.news.size() > 50) d.news.remove(d.news.size() - 1);
         d.setDirty();
         for (ServerPlayer p : s.getPlayerList().getPlayers())
-            say(p, "§6[СМИ] §e" + c.name + ": §f" + text);
+            say(p, "§6[Вести] §e" + c.name + ": §f" + text);
     }
 
     private static void announce(MinecraftServer s, ClanData d, ClanData.Clan about, String text) {
-        addNews(s, d, about, text);
+        addNews(s, d, about, text, true);
     }
 
     private static void syncAll(MinecraftServer s, ClanData d) {
