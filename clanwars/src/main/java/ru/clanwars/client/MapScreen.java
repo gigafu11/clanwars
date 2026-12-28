@@ -1,11 +1,14 @@
 package ru.clanwars.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -23,9 +26,13 @@ import ru.clanwars.ClanWars;
 import java.util.*;
 
 public class MapScreen extends Screen {
-    private static final String[] TABS = {"Карта", "Клан", "Дипломатия", "СМИ"};
+    private static final String[] TABS = {"Карта", "Клан", "Дипломатия", "Вести"};
     private static final String[] PATTERNS =
             {"Сплошной", "Две полосы", "Столб", "Крест", "Диагональ", "Шахматы", "Квадрат", "Клин"};
+
+    // палитра старой бумаги
+    private static final int INK = 0x3B2A1A, FADED = 0x7A6344, RED = 0x8A2A1A, GREEN = 0x3F5A22;
+    private static final int PAPER = 0xFFE3D3A8, PAPER_DARK = 0xFFCDB580, LINE = 0xFF5A4228;
 
     /** Уже виденные чанки: по цвету на каждый блок. */
     static final Map<Long, int[]> terrain = new HashMap<>();
@@ -59,7 +66,8 @@ public class MapScreen extends Screen {
         }
         for (int i = 0; i < TABS.length; i++) {
             int n = i;
-            button((tab == i ? "§e" : "") + TABS[i], 8 + i * 76, 6, 74, () -> {
+            button((tab == i ? "• " + TABS[i] + " •" : TABS[i]), 8 + i * 76, 6, 74, () -> {
+                minecraft.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.BOOK_PAGE_TURN, 1.0F));
                 tab = n;
                 page = 0;
                 rebuildWidgets();
@@ -83,7 +91,7 @@ public class MapScreen extends Screen {
         } else if (tab == 2) {
             initDiplomacy();
         } else if (tab == 3 && ClientState.data.getBoolean("king")) {
-            EditBox box = field(8, height - 26, width - 110, 200, newsText, "Новость");
+            EditBox box = field(8, height - 26, width - 110, 200, newsText, "Телеграмма в редакцию...");
             box.setResponder(s -> newsText = s);
             button("Опубликовать", width - 96, height - 26, 88, () -> {
                 CompoundTag t = action("news");
@@ -159,13 +167,13 @@ public class MapScreen extends Screen {
             int id = c.getInt("id"), y = 34 + i * 30;
             String rel = c.getString("rel");
             if (rel.equals("war")) {
-                button(c.getBoolean("offerPeace") ? "§aПринять мир" : "Предложить мир", width - 108, y, 100,
+                button(c.getBoolean("offerPeace") ? "Принять мир!" : "Предложить мир", width - 108, y, 100,
                         () -> sendId("peace", id));
             } else if (rel.equals("ally")) {
                 button("Разорвать", width - 68, y, 60, () -> sendId("break", id));
             } else {
-                button("§cВойна", width - 58, y, 50, () -> sendId("war", id));
-                button(c.getBoolean("offerAlly") ? "§aПринять союз" : "Союз", width - 148, y, 86,
+                button("Война", width - 58, y, 50, () -> sendId("war", id));
+                button(c.getBoolean("offerAlly") ? "Принять союз!" : "Союз", width - 148, y, 86,
                         () -> sendId("ally", id));
             }
         }
@@ -190,6 +198,9 @@ public class MapScreen extends Screen {
     @Override
     public void render(GuiGraphics g, int mx, int my, float partial) {
         renderBackground(g);
+        sheet(g, 3, 28, width - 6, height - 31);
+        for (var child : children())
+            if (child instanceof EditBox box) paper(g, box.getX() - 4, box.getY() - 6, box.getWidth() + 8, 20);
         if (tab == 0) drawMap(g, mx, my);
         else if (tab == 1) drawClan(g);
         else if (tab == 2) drawDiplomacy(g);
@@ -197,29 +208,72 @@ public class MapScreen extends Screen {
         super.render(g, mx, my, partial);
     }
 
+    /** Большой лист пергамента с пятнами и двойной рамкой. */
+    private void sheet(GuiGraphics g, int x, int y, int w, int h) {
+        g.fill(x + 3, y + 3, x + w + 3, y + h + 3, 0x80000000);
+        g.fill(x, y, x + w, y + h, PAPER);
+        Random r = new Random(7);
+        for (int i = 0; i < w * h / 700; i++) {
+            int px = x + r.nextInt(Math.max(1, w - 3)), py = y + r.nextInt(Math.max(1, h - 3));
+            g.fill(px, py, px + 1 + r.nextInt(2), py + 1 + r.nextInt(2), 0x305A4228);
+        }
+        g.renderOutline(x + 1, y + 1, w - 2, h - 2, LINE);
+        g.renderOutline(x + 3, y + 3, w - 6, h - 6, 0x805A4228);
+    }
+
+    /** Маленькая бумажка с тенью. */
+    private void paper(GuiGraphics g, int x, int y, int w, int h) {
+        g.fill(x + 2, y + 2, x + w + 2, y + h + 2, 0x50000000);
+        g.fill(x, y, x + w, y + h, 0xFFEEE2BE);
+        g.renderOutline(x, y, w, h, 0xFF8C744C);
+    }
+
+    private void text(GuiGraphics g, String s, int x, int y, int color) {
+        g.drawString(font, s, x, y, color, false);
+    }
+
+    private void centered(GuiGraphics g, String s, int x, int y, int color) {
+        text(g, s, x - font.width(s) / 2, y, color);
+    }
+
+    /** Крупный газетный заголовок. */
+    private void title(GuiGraphics g, String s, int x, int y, float scale) {
+        g.pose().pushPose();
+        g.pose().translate(x, y, 0);
+        g.pose().scale(scale, scale, 1);
+        centered(g, "§l" + s, 0, 0, INK);
+        g.pose().popPose();
+    }
+
     private void drawMap(GuiGraphics g, int mx, int my) {
         if (dirty) rebuildImage();
         g.blit(textureId, mapX, mapY, 0, 0, mapW, mapH, mapW, mapH);
         g.enableScissor(mapX, mapY, mapX + mapW, mapY + mapH);
 
-        for (int i = 0; i < ClientState.list("marks").size(); i++) {
-            CompoundTag m = ClientState.list("marks").getCompound(i);
+        ListTag marks = ClientState.list("marks");
+        for (int i = 0; i < marks.size(); i++) {
+            CompoundTag m = marks.getCompound(i);
             int x = sx(m.getInt("x")), y = sy(m.getInt("z"));
-            g.fill(x - 1, y - 9, x, y + 1, 0xFFFFFFFF);
-            g.fill(x, y - 9, x + 7, y - 4, 0xFFFF3333);
+            g.fill(x - 1, y - 11, x, y + 1, LINE);                 // древко
+            g.fill(x, y - 11, x + 9, y - 5, 0xFF000000 | RED);     // вымпел
+            g.fill(x + 6, y - 9, x + 9, y - 7, PAPER);
             int dist = (int) Math.hypot(m.getInt("x") - minecraft.player.getX(), m.getInt("z") - minecraft.player.getZ());
-            g.drawCenteredString(font, m.getString("by") + " " + dist + " м", x, y + 3, 0xFFFFFF);
+            label(g, m.getString("by") + " " + dist + " м", x, y + 3);
         }
-        for (int i = 0; i < ClientState.list("pos").size(); i++) {
-            CompoundTag p = ClientState.list("pos").getCompound(i);
-            dot(g, sx(p.getInt("x")), sy(p.getInt("z")), p.getBoolean("ally") ? 0xFF55FFFF : 0xFF55FF55);
-            g.drawCenteredString(font, p.getString("name"), sx(p.getInt("x")), sy(p.getInt("z")) - 13, 0xFFFFFF);
+        ListTag pos = ClientState.list("pos");
+        for (int i = 0; i < pos.size(); i++) {
+            CompoundTag p = pos.getCompound(i);
+            int x = sx(p.getInt("x")), y = sy(p.getInt("z"));
+            dot(g, x, y, p.getBoolean("ally") ? 0xFF2F5C66 : 0xFF000000 | GREEN);
+            label(g, p.getString("name"), x, y - 15);
         }
-        dot(g, sx(minecraft.player.getX()), sy(minecraft.player.getZ()), 0xFFFFFFFF);
+        dot(g, sx(minecraft.player.getX()), sy(minecraft.player.getZ()), 0xFF000000 | RED);
+        compass(g, mapX + mapW - 26, mapY + mapH - 28);
         g.disableScissor();
+        g.renderOutline(mapX - 1, mapY - 1, mapW + 2, mapH + 2, LINE);
         drawCounter(g);
 
-        g.drawString(font, "ЛКМ: метка / убрать   ПКМ: двигать   колесо: зум", 8, height - 12, 0xAAAAAA);
+        text(g, "ЛКМ: метка / убрать   ПКМ: двигать   колесо: зум", 8, height - 13, FADED);
         if (mx >= mapX && mx < mapX + mapW && my >= mapY && my < mapY + mapH) {
             int wx = (int) Math.floor(wx(mx)), wz = (int) Math.floor(wz(my));
             Integer owner = ClientState.claims.get(ChunkPos.asLong(wx >> 4, wz >> 4));
@@ -229,96 +283,170 @@ public class MapScreen extends Screen {
         }
     }
 
+    private void label(GuiGraphics g, String s, int x, int y) {
+        int half = font.width(s) / 2;
+        g.fill(x - half - 2, y - 1, x + half + 2, y + 9, 0xD0E3D3A8);
+        centered(g, s, x, y, INK);
+    }
+
+    /** Роза ветров. */
+    private void compass(GuiGraphics g, int x, int y) {
+        for (int i = 0; i < 14; i++) {
+            int half = (14 - i) / 4;
+            g.fill(x - half, y - i - 1, x + half + 1, y - i, 0xFF000000 | RED);
+            g.fill(x - half, y + i, x + half + 1, y + i + 1, LINE);
+            g.fill(x - i - 1, y - half, x - i, y + half + 1, LINE);
+            g.fill(x + i, y - half, x + i + 1, y + half + 1, LINE);
+        }
+        label(g, "С", x, y - 25);
+    }
+
     /** Счётчик территорий: кланы по убыванию площади, 1 чанк = 256 м². */
     private void drawCounter(GuiGraphics g) {
         List<CompoundTag> top = new ArrayList<>(ClientState.clans.values());
         if (top.isEmpty()) return;
         top.sort((a, b) -> b.getInt("chunks") - a.getInt("chunks"));
-        int rows = Math.min(5, top.size()), w = 170, x = mapX + 4, y = mapY + 4;
-        g.fill(x, y, x + w, y + 14 + rows * 11, 0xB0000000);
-        g.drawString(font, "Территории", x + 4, y + 3, 0xFFFF55);
+        int rows = Math.min(5, top.size()), w = 170, x = mapX + 6, y = mapY + 6;
+        paper(g, x, y, w, 17 + rows * 11);
+        centered(g, "§lРЕЕСТР ЗЕМЕЛЬ", x + w / 2, y + 3, INK);
+        g.fill(x + 6, y + 13, x + w - 6, y + 14, LINE);
         for (int i = 0; i < rows; i++) {
             CompoundTag c = top.get(i);
-            int line = y + 14 + i * 11;
+            int line = y + 17 + i * 11;
             String area = c.getInt("chunks") * 256 + " м²";
-            g.fill(x + 4, line + 1, x + 10, line + 7, 0xFF000000 | ClientState.rgb(c.getInt("c1")));
-            g.drawString(font, font.plainSubstrByWidth(c.getString("name"), w - 24 - font.width(area)),
-                    x + 14, line, 0xFFFFFF);
-            g.drawString(font, area, x + w - 4 - font.width(area), line, 0xAAAAAA);
+            drawFlag(g, c, x + 5, line, 9, 7);
+            text(g, font.plainSubstrByWidth(c.getString("name"), w - 30 - font.width(area)), x + 19, line, INK);
+            text(g, area, x + w - 5 - font.width(area), line, FADED);
         }
     }
 
     private void dot(GuiGraphics g, int x, int y, int color) {
-        g.fill(x - 3, y - 3, x + 3, y + 3, 0xFF000000);
+        g.fill(x - 4, y - 2, x + 4, y + 2, LINE);
+        g.fill(x - 2, y - 4, x + 2, y + 4, LINE);
         g.fill(x - 2, y - 2, x + 2, y + 2, color);
     }
 
     private void drawClan(GuiGraphics g) {
         int me = ClientState.myClan();
         if (me < 0) {
-            ClientState.flag(g, 172, 56, 60, 40, pattern, color1, color2);
-            g.drawString(font, "Или вступите:", width - 180, 32, 0xFFFF55);
+            drawFlag(g, pattern, color1, color2, 172, 58, 60, 40);
+            centered(g, "Ваше знамя", 202, 104, FADED);
+            text(g, "§lЗАПИСЬ В КЛАНЫ", width - 180, 34, INK);
             List<CompoundTag> all = others();
             int rows = Math.max(1, (height - 80) / 22);
             for (int i = 0; i < rows && page * rows + i < all.size(); i++) {
                 CompoundTag c = all.get(page * rows + i);
                 int y = 50 + i * 22;
-                drawFlag(g, c, width - 180, y - 1);
-                g.drawString(font, font.plainSubstrByWidth(c.getString("name"), 80), width - 154, y + 2, 0xFFFFFF);
+                drawFlag(g, c, width - 180, y - 1, 21, 14);
+                text(g, font.plainSubstrByWidth(c.getString("name"), 80), width - 154, y + 2, INK);
             }
             return;
         }
         CompoundTag mine = ClientState.clans.get(me);
         if (mine == null) return;
-        ClientState.flag(g, 10, 34, 45, 30, mine.getInt("pattern"), mine.getInt("c1"), mine.getInt("c2"));
-        g.drawString(font, "§l" + mine.getString("name"), 64, 34, 0xFFFFFF);
-        g.drawString(font, "Король: " + mine.getString("kingName"), 64, 45, 0xFFFF55);
-        g.drawString(font, "Земли: " + mine.getInt("chunks") + " чанк. = " + mine.getInt("chunks") * 256 + " м²", 64, 56, 0xAAAAAA);
-        g.drawString(font, mine.getBoolean("base") ? "§aБаза стоит" : "§cНет базы: король должен поставить кровать",
-                10, 72, 0xFFFFFF);
+        drawFlag(g, mine, 12, 36, 45, 30);
+        text(g, "§l" + mine.getString("name"), 66, 36, INK);
+        text(g, "Его Величество " + mine.getString("kingName"), 66, 47, RED);
+        text(g, "Земли: " + mine.getInt("chunks") + " чанк. = " + mine.getInt("chunks") * 256 + " м²", 66, 58, FADED);
+        boolean base = mine.getBoolean("base");
+        text(g, base ? "Ставка на месте" : "Ставки нет: король должен поставить кровать", 12, 72, base ? GREEN : RED);
+        g.fill(10, 82, 230, 83, LINE);
         ListTag members = mine.getList("members", 10);
         int rows = Math.max(1, (height - 118) / 22);
         for (int i = 0; i < rows && page * rows + i < members.size(); i++)
-            g.drawString(font, members.getCompound(page * rows + i).getString("name"), 10, 90 + i * 22, 0xFFFFFF);
+            text(g, (page * rows + i + 1) + ". " + members.getCompound(page * rows + i).getString("name"),
+                    12, 90 + i * 22, INK);
     }
 
     private void drawDiplomacy(GuiGraphics g) {
         if (ClientState.myClan() < 0) {
-            g.drawString(font, "Сначала создайте клан или вступите в него.", 10, 36, 0xAAAAAA);
+            text(g, "Сначала создайте клан или вступите в него.", 10, 36, FADED);
             return;
         }
         List<CompoundTag> all = others();
-        if (all.isEmpty()) g.drawString(font, "Других кланов пока нет.", 10, 36, 0xAAAAAA);
+        if (all.isEmpty()) text(g, "Других держав пока не замечено.", 10, 36, FADED);
         int rows = Math.max(1, (height - 62) / 30);
         for (int i = 0; i < rows && page * rows + i < all.size(); i++) {
             CompoundTag c = all.get(page * rows + i);
             int y = 34 + i * 30;
-            drawFlag(g, c, 10, y + 2);
-            g.drawString(font, c.getString("name") + " §7(" + c.getInt("size") + " чел., "
-                    + c.getInt("chunks") * 256 + " м²)", 36, y, 0xFFFFFF);
+            drawFlag(g, c, 10, y + 2, 21, 14);
+            text(g, c.getString("name") + " (" + c.getInt("size") + " чел., " + c.getInt("chunks") * 256 + " м²)",
+                    36, y, INK);
             String rel = c.getString("rel");
-            String status = rel.equals("war") ? "§cВойна " + c.getInt("ours") + " : " + c.getInt("theirs") + " (до 1000)"
-                    : rel.equals("ally") ? "§aСоюз" : "§7Нейтралитет";
-            g.drawString(font, status, 36, y + 11, 0xFFFFFF);
+            if (rel.equals("war"))
+                text(g, "ВОЙНА " + c.getInt("ours") + " : " + c.getInt("theirs") + " (до 1000)", 36, y + 11, RED);
+            else if (rel.equals("ally")) text(g, "Союзный договор", 36, y + 11, GREEN);
+            else text(g, "Нейтралитет", 36, y + 11, FADED);
+            g.fill(10, y + 23, width - 10, y + 24, 0x605A4228);
         }
+    }
+
+    // ---------- газета ----------
+
+    private static String headline(CompoundTag n) {
+        if (!n.getBoolean("auto")) return "СЛОВО КОРОЛЯ";
+        String t = n.getString("text");
+        if (t.startsWith("ВОЙНА")) return "ВОЙНА!";
+        if (t.startsWith("ПОБЕДА")) return "ПОБЕДА!";
+        if (t.startsWith("База")) return "СТАВКА ПАЛА";
+        if (t.startsWith("Основан")) return "НОВАЯ ДЕРЖАВА";
+        if (t.contains("разорвал")) return "РАЗРЫВ";
+        if (t.contains("заключили мир")) return "МИР";
+        if (t.contains("союз")) return "СОЮЗ";
+        return "ХРОНИКА";
     }
 
     private void drawNews(GuiGraphics g) {
         ListTag news = ClientState.list("news");
-        if (news.isEmpty()) g.drawString(font, "Новостей пока нет.", 10, 36, 0xAAAAAA);
-        int y = 34, bottom = height - (ClientState.data.getBoolean("king") ? 34 : 8);
+        int mid = width / 2;
+        title(g, "ВЕСТИ", mid, 33, 2.5f);
+        g.fill(10, 55, width - 10, 57, LINE);
+        centered(g, "Газета всех держав  •  выпуск № " + news.size() + "  •  цена: 1 изумруд", mid, 59, FADED);
+        g.fill(10, 69, width - 10, 70, LINE);
+        if (news.isEmpty()) {
+            centered(g, "Типография ждёт первых известий...", mid, 84, FADED);
+            return;
+        }
+        int columns = width >= 360 ? 2 : 1;
+        int w = (width - 20 - (columns - 1) * 10) / columns;
+        int top = 75, bottom = height - (ClientState.data.getBoolean("king") ? 36 : 8);
+        int[] used = {top, top};
+        g.enableScissor(4, 72, width - 4, bottom);
         for (int i = newsScroll; i < news.size(); i++) {
             CompoundTag n = news.getCompound(i);
-            List<FormattedCharSequence> lines = font.split(FormattedText.of(n.getString("text")), width - 24);
-            if (y + 12 + lines.size() * 10 > bottom) break;
-            g.drawString(font, "§6§l" + n.getString("clan"), 10, y, 0xFFFFFF);
-            y += 11;
+            List<FormattedCharSequence> lines = font.split(FormattedText.of(n.getString("text")), w - 16);
+            int h = 36 + lines.size() * 10;
+            int col = columns == 2 && used[1] < used[0] ? 1 : 0;
+            int y = used[col];
+            if (y + h > bottom && y > top) break;
+            int x = 10 + col * (w + 10) + (i % 3 - 1) * 2;
+            clipping(g, x, y, w, h, i);
+            centered(g, "§l" + headline(n), x + w / 2, y + 7, INK);
+            g.fill(x + 12, y + 17, x + w - 12, y + 18, LINE);
+            int ty = y + 21;
             for (FormattedCharSequence line : lines) {
-                g.drawString(font, line, 14, y, 0xFFFFFF);
-                y += 10;
+                g.drawString(font, line, x + 8, ty, INK, false);
+                ty += 10;
             }
-            y += 6;
+            String sign = "— " + n.getString("clan") + (n.getInt("day") > 0 ? ", день " + n.getInt("day") : "");
+            text(g, sign, x + w - 8 - font.width(sign), ty + 3, FADED);
+            used[col] = y + h + 8;
         }
+        g.disableScissor();
+    }
+
+    /** Газетная вырезка: рваные края и кусочек скотча. */
+    private void clipping(GuiGraphics g, int x, int y, int w, int h, int seed) {
+        g.fill(x + 3, y + 3, x + w + 3, y + h + 3, 0x40000000);
+        g.fill(x, y + 2, x + w, y + h - 2, 0xFFF1E8CC);
+        Random r = new Random(ClientState.list("news").size() - seed);
+        for (int i = 0; i < w; i += 3) {
+            int end = Math.min(x + w, x + i + 3);
+            g.fill(x + i, y + r.nextInt(3), end, y + 2, 0xFFF1E8CC);
+            g.fill(x + i, y + h - 2, end, y + h - r.nextInt(3), 0xFFF1E8CC);
+        }
+        int tape = seed % 2 == 0 ? x - 3 : x + w - 19;
+        g.fill(tape, y - 2, tape + 22, y + 5, 0x90B89A5C);
     }
 
     // ---------- мышь ----------
@@ -435,6 +563,14 @@ public class MapScreen extends Screen {
         return r << 16 | g << 8 | b;
     }
 
+    /** Старая карта: яркость переводится в оттенки бумаги, вода остаётся чуть синеватой. */
+    private static int sepia(int rgb) {
+        int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
+        double light = Math.min(1, (r * 0.3 + g * 0.59 + b * 0.11) / 200);
+        int tone = mix(0x4A3520, 0xE8D7A8, light);
+        return b > r + 40 && b > g + 30 ? mix(tone, 0x5E7C80, 0.6) : tone;
+    }
+
     private static int mix(int a, int b, double k) {
         return shade(a, 1 - k) + shade(b, k);
     }
@@ -447,7 +583,9 @@ public class MapScreen extends Screen {
                 int x = (int) Math.floor(wx(mapX + px)), z = (int) Math.floor(wz(mapY + py));
                 long chunk = ChunkPos.asLong(x >> 4, z >> 4);
                 int[] colors = terrain.get(chunk);
-                int rgb = colors == null ? 0x1B1B24 : colors[(z & 15) * 16 + (x & 15)];
+                // неразведанное: пустой пергамент со штриховкой
+                int rgb = colors == null ? (Math.floorMod(px + py, 7) == 0 ? 0xC4AD7C : 0xD6C190)
+                        : sepia(colors[(z & 15) * 16 + (x & 15)]);
 
                 Integer owner = ClientState.claims.get(chunk);
                 CompoundTag clan = owner == null ? null : ClientState.clans.get(owner);
@@ -455,7 +593,9 @@ public class MapScreen extends Screen {
                     int color = ClientState.rgb(clan.getInt("c1"));
                     boolean border = edge(owner, x, z, -1, 0) || edge(owner, x, z, 1, 0)
                             || edge(owner, x, z, 0, -1) || edge(owner, x, z, 0, 1);
-                    rgb = border ? color : mix(rgb, color, 0.45);
+                    rgb = border ? shade(color, 0.8) : mix(rgb, color, 0.4);
+                } else if (zoom >= 1 && ((x & 15) == 0 || (z & 15) == 0)) {
+                    rgb = shade(rgb, 0.9); // сетка чанков
                 }
                 // NativeImage хранит цвет как ABGR
                 image.setPixelRGBA(px, py, 0xFF000000 | (rgb & 255) << 16 | (rgb & 0xFF00) | (rgb >> 16 & 255));
@@ -497,8 +637,13 @@ public class MapScreen extends Screen {
         return list;
     }
 
-    private void drawFlag(GuiGraphics g, CompoundTag c, int x, int y) {
-        ClientState.flag(g, x, y, 21, 14, c.getInt("pattern"), c.getInt("c1"), c.getInt("c2"));
+    private void drawFlag(GuiGraphics g, CompoundTag c, int x, int y, int w, int h) {
+        drawFlag(g, c.getInt("pattern"), c.getInt("c1"), c.getInt("c2"), x, y, w, h);
+    }
+
+    private void drawFlag(GuiGraphics g, int pat, int c1, int c2, int x, int y, int w, int h) {
+        ClientState.flag(g, x, y, w, h, pat, c1, c2);
+        g.fill(x, y, x + w, y + h, 0x30A07830); // выцветшая ткань
     }
 
     private static String colorName(int id) {
@@ -517,15 +662,37 @@ public class MapScreen extends Screen {
     }
 
     private void button(String text, int x, int y, int w, Runnable click) {
-        addRenderableWidget(Button.builder(Component.literal(text), b -> click.run()).bounds(x, y, w, 20).build());
+        addRenderableWidget(new RetroButton(x, y, w, Component.literal(text), click));
     }
 
     private EditBox field(int x, int y, int w, int max, String value, String hint) {
-        EditBox box = new EditBox(font, x, y, w, 20, Component.literal(hint));
+        EditBox box = new EditBox(font, x + 4, y + 6, w - 8, 12, Component.literal(hint));
+        box.setBordered(false);
+        box.setTextColor(0x2A1C0E);
         box.setMaxLength(max);
         box.setValue(value);
-        box.setHint(Component.literal(hint));
+        box.setHint(Component.literal(hint).withStyle(ChatFormatting.DARK_GRAY));
         return addRenderableWidget(box);
+    }
+
+    /** Кнопка в виде картонной таблички. */
+    private static class RetroButton extends Button {
+        RetroButton(int x, int y, int w, Component text, Runnable click) {
+            super(x, y, w, 20, text, b -> click.run(), DEFAULT_NARRATION);
+        }
+
+        @Override
+        public void renderWidget(GuiGraphics g, int mx, int my, float partial) {
+            var font = net.minecraft.client.Minecraft.getInstance().font;
+            boolean hover = isHoveredOrFocused();
+            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+            g.fill(x + 2, y + 2, x + w + 1, y + h + 1, 0x60000000);
+            g.fill(x, y, x + w, y + h, hover ? 0xFF5A4228 : PAPER_DARK);
+            g.renderOutline(x, y, w, h, LINE);
+            g.renderOutline(x + 2, y + 2, w - 4, h - 4, 0x805A4228);
+            String s = font.plainSubstrByWidth(getMessage().getString(), w - 4);
+            g.drawString(font, s, x + (w - font.width(s)) / 2, y + 6, hover ? 0xF1E8CC : INK, false);
+        }
     }
 
     private static CompoundTag action(String name) {
